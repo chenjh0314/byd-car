@@ -1,0 +1,54 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "BYD 车辆面板 - 基本信息",
+        "description": "数据来自你已安装的 byd_china 集成。这里只需填写车牌号，面板会自动在左侧边栏显示整张车辆仪表盘。",
+        "data": {
+          "plates": "车牌号（多车用英文逗号分隔，如 沪A12345,沪A67890）",
+          "title": "卡片标题",
+          "amap_key": "高德 Web服务 Key（可选，显示静态地图）",
+          "sidebar_title": "左侧边栏显示名称"
+        }
+      },
+      "advanced": {
+        "title": "BYD 车辆面板 - 高级设置",
+        "description": "一般保持默认即可。高德 Key 需在 console.amap.com 申请，服务平台选「Web服务」，本集成不内置任何 Key。",
+        "data": {
+          "sidebar_icon": "侧边栏图标（mdi: 开头的图标名）",
+          "map_zoom": "静态地图缩放级别（3~18）",
+          "map_coord": "坐标类型",
+          "map_panel": "墨澜地图面板路径"
+        }
+      }
+    },
+    "error": {
+      "plates_required": "请至少填写一个车牌号"
+    },
+    "abort": {
+      "already_configured": "该集成已配置"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "修改基本信息",
+        "data": {
+          "plates": "车牌号（多车用英文逗号分隔）",
+          "title": "卡片标题",
+          "amap_key": "高德 Web服务 Key（可选）",
+          "sidebar_title": "左侧边栏显示名称"
+        }
+      },
+      "advanced": {
+        "title": "修改高级设置",
+        "data": {
+          "sidebar_icon": "侧边栏图标（mdi: 开头的图标名）",
+          "map_zoom": "静态地图缩放级别（3~18）",
+          "map_coord": "坐标类型",
+          "map_panel": "墨澜地图面板路径"
+        }
+      }
+    }
+  }
+}
