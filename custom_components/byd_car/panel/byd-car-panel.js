@@ -27,6 +27,7 @@ class BydIdDashboardCard extends HTMLElement {
     this._currentPlate = null;
     this._root = null;
     this._acModal = null; // 开空调设置弹窗状态：{ plate, temp, fan, preset, swing }
+    this._plateModal = false; // 车牌选择弹窗开关
     this._temps = {}; // 每辆车的设定温度（climate.temperature 读不回，本地记忆），key=prefix
   }
 
@@ -166,15 +167,26 @@ class BydIdDashboardCard extends HTMLElement {
     if (!el || !this._hass) return;
     const action = el.getAttribute('data-action');
     if (action === 'ac_modal_noop') return; // 点弹窗内部空白不关闭
-    const p = this._findPrefix(this._currentPlate);
-    if (!p) return;
 
-    if (action === 'switch') {
-      this._currentPlate = el.getAttribute('data-plate');
+    // 打开 HA 侧边栏（手机窄屏）：HA 官方 ha-menu-button 触发的就是 hass-toggle-menu
+    if (action === 'toggle-menu') {
+      this.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true }));
+      return;
+    }
+    // 车牌选择与切换：不依赖实体前缀，放在 !p 检查之前
+    if (action === 'switch' || action === 'plate_pick') {
+      const pl = el.getAttribute('data-plate');
+      if (pl) this._currentPlate = pl;
+      this._plateModal = false;
       this._acModal = null;
       this._render();
       return;
     }
+    if (action === 'plate_open') { this._plateModal = true; this._render(); return; }
+    if (action === 'plate_close') { this._plateModal = false; this._render(); return; }
+
+    const p = this._findPrefix(this._currentPlate);
+    if (!p) return;
 
     /* ---- 开空调设置弹窗 ---- */
     // 点开空调：先弹设置卡片（草稿值来自实体当前值），不立即下发
@@ -404,13 +416,15 @@ class BydIdDashboardCard extends HTMLElement {
     ];
 
     const switcher = this._plates.length > 1
-      ? `<div class="switcher">${this._plates.map((pl) =>
-          `<button class="sw ${pl === this._currentPlate ? 'active' : ''}" data-action="switch" data-plate="${this._esc(pl)}">${this._esc(pl)}</button>`
-        ).join('')}</div>`
+      ? `<button class="plate-sel" data-action="plate_open" title="点击选择车辆">🚙 ${this._esc(this._currentPlate)} <span class="caret">▾</span></button>`
       : '';
 
     this._root.innerHTML = `${this._style()}
       <ha-card>
+        <div class="mobile-topbar">
+          <button class="menu-btn" data-action="toggle-menu" title="打开侧边栏" aria-label="打开菜单">☰</button>
+          <span class="mobile-topbar-title">🚗 ${this._esc(title)}</span>
+        </div>
         <div class="header">
           <div class="title">🚗 ${this._esc(title)}</div>
           ${switcher}
@@ -567,10 +581,25 @@ class BydIdDashboardCard extends HTMLElement {
         </div>
         <div class="foot">BYD ID Dashboard v${CARD_VERSION} · 车牌自动发现实体 · 数据源 byd_china</div>
       </ha-card>
-      ${this._acModalHtml()}`;
+      ${this._acModalHtml()}
+      ${this._plateModalHtml()}`;
 
     // 静态地图失败回退：innerHTML 重建后重新绑定图片 error 事件
     this._wireMap();
+  }
+
+  /* 车牌选择弹窗：点击顶部「车牌 ▾」弹出，选中即切换 */
+  _plateModalHtml() {
+    if (!this._plateModal || this._plates.length < 2) return '';
+    const opts = this._plates.map((pl) =>
+      `<button class="plate-opt ${pl === this._currentPlate ? 'on' : ''}" data-action="plate_pick" data-plate="${this._esc(pl)}">🚗 ${this._esc(pl)} ${pl === this._currentPlate ? '✓' : ''}</button>`
+    ).join('');
+    return `<div class="ac-overlay" data-action="plate_close">
+      <div class="ac-dialog plate-dialog" role="dialog" aria-label="选择车辆" data-action="ac_modal_noop">
+        <div class="ac-dialog-h"><span>🚙 选择车辆</span><button class="ac-x" data-action="plate_close" title="关闭">✕</button></div>
+        <div class="plate-opts">${opts}</div>
+      </div>
+    </div>`;
   }
 
   /* 开空调设置弹窗：4 项设定先改草稿，点确认才一次性下发并开启远程空调 */
@@ -747,6 +776,22 @@ class BydIdDashboardCard extends HTMLElement {
       .sw{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#dff;
         padding:5px 12px;border-radius:14px;font-size:12px;cursor:pointer}
       .sw.active{background:#4dd0e1;color:#042b38;border-color:#4dd0e1;font-weight:700}
+      .plate-sel{border:1px solid rgba(77,208,225,.55);background:rgba(77,208,225,.14);color:#8fe9f5;
+        padding:6px 14px;border-radius:16px;font-size:13px;cursor:pointer;white-space:nowrap}
+      .plate-sel .caret{opacity:.8;margin-left:2px}
+      .mobile-topbar{display:none}
+      .plate-opts{display:flex;flex-direction:column;gap:8px;padding:4px 0}
+      .plate-opt{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#dff;
+        padding:12px 14px;border-radius:10px;font-size:15px;cursor:pointer;text-align:left}
+      .plate-opt.on{background:rgba(77,208,225,.18);border-color:#4dd0e1;color:#8fe9f5;font-weight:700}
+      @media (max-width: 800px){
+        .mobile-topbar{display:flex;align-items:center;gap:10px;margin:-16px -16px 14px;padding:10px 14px;
+          background:rgba(0,0,0,.22);border-bottom:1px solid rgba(255,255,255,.10)}
+        .mobile-topbar-title{font-size:16px;font-weight:700;color:#eaf7fb}
+        .menu-btn{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.10);color:#fff;
+          width:38px;height:38px;border-radius:9px;font-size:20px;line-height:1;cursor:pointer;
+          display:flex;align-items:center;justify-content:center}
+      }
       .badges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
       .badge{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.10);
         border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:5px 11px;font-size:11px}
