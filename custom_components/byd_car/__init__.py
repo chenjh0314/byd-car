@@ -16,7 +16,6 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_AMAP_KEY,
-    CONF_MAP_COORD,
     CONF_MAP_PANEL,
     CONF_MAP_ZOOM,
     CONF_PLATES,
@@ -78,7 +77,7 @@ def _panel_config(entry: ConfigEntry) -> dict:
         "title": data.get(CONF_TITLE) or DEFAULT_TITLE,
         "amap_key": data.get(CONF_AMAP_KEY) or DEFAULT_AMAP_KEY,
         "map_zoom": data.get(CONF_MAP_ZOOM) or DEFAULT_MAP_ZOOM,
-        "map_coord": data.get(CONF_MAP_COORD) or DEFAULT_MAP_COORD,
+        "map_coord": DEFAULT_MAP_COORD,
         "map_panel": data.get(CONF_MAP_PANEL) or DEFAULT_MAP_PANEL,
     }
 
@@ -95,7 +94,7 @@ async def _register_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         webcomponent_name=PANEL_WEBCOMPONENT,
         sidebar_title=sidebar_title,
         sidebar_icon=sidebar_icon,
-        module_url=f"{PANEL_JS_PATH}?v=1.0.7",
+        module_url=f"{PANEL_JS_PATH}?v=1.0.8",
         config=_panel_config(entry),
         require_admin=False,
     )
