@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 import voluptuous as vol
@@ -83,9 +84,13 @@ class BYDCarConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
         if user_input is not None:
             plates = str(user_input.get(CONF_PLATES, "") or "")
-            if not any(p.strip() for p in plates.split(",")):
+            # 兼容逗号/中文逗号/分号/中文分号/顿号/空白分隔多个车牌
+            parts = [p.strip() for p in re.split(r"[,，;；、\s]+", plates) if p.strip()]
+            if not parts:
                 errors[CONF_PLATES] = "plates_required"
             else:
+                # 规范化为英文逗号连接，供前端统一拆分
+                user_input[CONF_PLATES] = ",".join(parts)
                 self._data.update(user_input)
                 return await self.async_step_advanced()
 
