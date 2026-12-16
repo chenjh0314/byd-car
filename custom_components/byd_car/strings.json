@@ -17,7 +17,6 @@
         "data": {
           "sidebar_icon": "侧边栏图标（mdi: 开头的图标名）",
           "map_zoom": "静态地图缩放级别（3~18）",
-          "map_coord": "坐标类型",
           "map_panel": "墨澜地图面板路径"
         }
       }
@@ -45,7 +44,6 @@
         "data": {
           "sidebar_icon": "侧边栏图标（mdi: 开头的图标名）",
           "map_zoom": "静态地图缩放级别（3~18）",
-          "map_coord": "坐标类型",
           "map_panel": "墨澜地图面板路径"
         }
       }
