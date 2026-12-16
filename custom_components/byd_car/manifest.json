@@ -1,0 +1,13 @@
+{
+  "domain": "byd_car",
+  "name": "BYD Car Panel",
+  "codeowners": ["@chenjh0314"],
+  "config_flow": true,
+  "dependencies": ["frontend", "panel_custom"],
+  "documentation": "https://github.com/chenjh0314/byd-car",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/chenjh0314/byd-car/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}
