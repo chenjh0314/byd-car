@@ -15,7 +15,6 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_AMAP_KEY,
-    CONF_MAP_COORD,
     CONF_MAP_PANEL,
     CONF_MAP_ZOOM,
     CONF_PLATES,
@@ -23,7 +22,6 @@ from .const import (
     CONF_SIDEBAR_TITLE,
     CONF_TITLE,
     DEFAULT_AMAP_KEY,
-    DEFAULT_MAP_COORD,
     DEFAULT_MAP_PANEL,
     DEFAULT_MAP_ZOOM,
     DEFAULT_SIDEBAR_ICON,
@@ -57,12 +55,6 @@ def _advanced_schema(defaults: dict[str, Any]) -> vol.Schema:
         {
             vol.Optional(CONF_SIDEBAR_ICON, default=defaults.get(CONF_SIDEBAR_ICON, DEFAULT_SIDEBAR_ICON)): selector.TextSelector(),
             vol.Optional(CONF_MAP_ZOOM, default=defaults.get(CONF_MAP_ZOOM, DEFAULT_MAP_ZOOM)): vol.Coerce(int),
-            vol.Optional(CONF_MAP_COORD, default=defaults.get(CONF_MAP_COORD, DEFAULT_MAP_COORD)): selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=["wgs84", "gcj02"],
-                    mode=selector.SelectSelectorMode.DROPDOWN,
-                )
-            ),
             vol.Optional(CONF_MAP_PANEL, default=defaults.get(CONF_MAP_PANEL, DEFAULT_MAP_PANEL)): selector.TextSelector(),
         }
     )
