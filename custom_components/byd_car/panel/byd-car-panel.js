@@ -15,7 +15,7 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.2';
+const CARD_VERSION = '2.1.3';
 const SUFFIX_LICENSE = '_license_plate';
 
 class BydIdDashboardCard extends HTMLElement {
@@ -168,6 +168,11 @@ class BydIdDashboardCard extends HTMLElement {
     const action = el.getAttribute('data-action');
     if (action === 'ac_modal_noop') return; // 点弹窗内部空白不关闭
 
+    // 返回上一页：内容区顶栏的 ← 箭头（对齐 HA 原生 subpage 返回按钮行为）
+    if (action === 'go-back') {
+      if (window.history.length > 1) window.history.back();
+      return;
+    }
     // 打开 HA 侧边栏（手机窄屏）：HA 官方 ha-menu-button 触发的就是 hass-toggle-menu
     if (action === 'toggle-menu') {
       this.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true }));
@@ -421,9 +426,10 @@ class BydIdDashboardCard extends HTMLElement {
 
     this._root.innerHTML = `${this._style()}
       <ha-card>
-        <div class="mobile-topbar">
-          <button class="menu-btn" data-action="toggle-menu" title="打开侧边栏" aria-label="打开菜单">☰</button>
-          <span class="mobile-topbar-title">🚗 ${this._esc(title)}</span>
+        <div class="app-topbar">
+          <button class="topbar-back" data-action="go-back" title="返回上一页" aria-label="返回上一页">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg>
+          </button>
         </div>
         <div class="header">
           <div class="title">🚗 ${this._esc(title)}</div>
@@ -768,7 +774,7 @@ class BydIdDashboardCard extends HTMLElement {
       ha-card{
         display:block;padding:16px;color:#eaf7fb;
         background:linear-gradient(135deg,#0d6a86 0%,#0a5872 45%,#083f54 100%);
-        border-radius:16px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)
+        border-radius:0;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)
       }
       .header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
       .title{font-size:20px;font-weight:700;letter-spacing:.5px}
@@ -779,19 +785,19 @@ class BydIdDashboardCard extends HTMLElement {
       .plate-sel{border:1px solid rgba(77,208,225,.55);background:rgba(77,208,225,.14);color:#8fe9f5;
         padding:6px 14px;border-radius:16px;font-size:13px;cursor:pointer;white-space:nowrap}
       .plate-sel .caret{opacity:.8;margin-left:2px}
-      .mobile-topbar{display:none}
       .plate-opts{display:flex;flex-direction:column;gap:8px;padding:4px 0}
       .plate-opt{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#dff;
         padding:12px 14px;border-radius:10px;font-size:15px;cursor:pointer;text-align:left}
       .plate-opt.on{background:rgba(77,208,225,.18);border-color:#4dd0e1;color:#8fe9f5;font-weight:700}
-      @media (max-width: 800px){
-        .mobile-topbar{display:flex;align-items:center;gap:10px;margin:-16px -16px 14px;padding:10px 14px;
-          background:rgba(0,0,0,.22);border-bottom:1px solid rgba(255,255,255,.10)}
-        .mobile-topbar-title{font-size:16px;font-weight:700;color:#eaf7fb}
-        .menu-btn{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.10);color:#fff;
-          width:38px;height:38px;border-radius:9px;font-size:20px;line-height:1;cursor:pointer;
-          display:flex;align-items:center;justify-content:center}
-      }
+      /* 内容区顶栏：与 HA 原生顶栏一致的黑色，只放一个 ← 返回箭头 */
+      .app-topbar{display:flex;align-items:center;margin:-16px -16px 14px;padding:6px 12px;
+        border-bottom:1px solid rgba(255,255,255,.10);
+        background:#202124;color:#ffffff}
+      .topbar-back{border:none;background:transparent;color:inherit;cursor:pointer;
+        width:40px;height:40px;border-radius:50%;padding:0;flex:none;
+        display:flex;align-items:center;justify-content:center}
+      .topbar-back:hover{background:rgba(255,255,255,.12)}
+      .topbar-back svg{width:24px;height:24px;fill:currentColor}
       .badges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
       .badge{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.10);
         border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:5px 11px;font-size:11px}
