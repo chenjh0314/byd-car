@@ -15,7 +15,7 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.7';
+const CARD_VERSION = '2.1.8';
 const SUFFIX_LICENSE = '_license_plate';
 
 class BydIdDashboardCard extends HTMLElement {
@@ -72,7 +72,7 @@ class BydIdDashboardCard extends HTMLElement {
   }
 
   static getStubConfig() {
-    return { plate: '沪A12345', title: '我的车', map_panel: '/gaode_maps', amap_key: '', map_zoom: 15, map_coord: 'wgs84' };
+    return { plate: '沪A12345', title: '我的车', map_panel: '/gaode_maps', amap_key: '', map_zoom: 15, map_coord: 'gcj02' };
   }
 
   /* ---------- 工具 ---------- */
@@ -671,28 +671,6 @@ class BydIdDashboardCard extends HTMLElement {
     return { lat, lng };
   }
 
-  // WGS-84 → GCJ-02（高德中国区使用 GCJ-02）。map_coord: wgs84 时启用
-  _toGcj02(lng, lat) {
-    const out = lng < 72.004 || lng > 137.8347 || lat < 0.8293 || lat > 55.8271;
-    if (out) return [lng, lat];
-    const a = 6378245.0, ee = 0.00669342162296594323;
-    let dLat = -100 + 2 * lng + 3 * lat + 0.2 * lat * lat + 0.1 * lng * lat + 0.2 * Math.sqrt(Math.abs(lng));
-    dLat += (20 * Math.sin(6 * lng * Math.PI) + 20 * Math.sin(2 * lng * Math.PI)) * 2 / 3;
-    dLat += (20 * Math.sin(lat * Math.PI) + 40 * Math.sin(lat / 3 * Math.PI)) * 2 / 3;
-    dLat += (160 * Math.sin(lat / 12 * Math.PI) + 320 * Math.sin(lat * Math.PI / 30)) * 2 / 3;
-    let dLng = 300 + lng + 2 * lat + 0.1 * lng * lng + 0.1 * lng * lat + 0.1 * Math.sqrt(Math.abs(lng));
-    dLng += (20 * Math.sin(6 * lng * Math.PI) + 20 * Math.sin(2 * lng * Math.PI)) * 2 / 3;
-    dLng += (20 * Math.sin(lng * Math.PI) + 40 * Math.sin(lng / 3 * Math.PI)) * 2 / 3;
-    dLng += (150 * Math.sin(lng / 12 * Math.PI) + 300 * Math.sin(lng / 30 * Math.PI)) * 2 / 3;
-    const radLat = lat / 180 * Math.PI;
-    let magic = Math.sin(radLat);
-    magic = 1 - ee * magic * magic;
-    const sqrtMagic = Math.sqrt(magic);
-    dLat = dLat * 180 / ((a * (1 - ee)) / (magic * sqrtMagic) * Math.PI);
-    dLng = dLng * 180 / (a / sqrtMagic * Math.cos(radLat) * Math.PI);
-    return [lng + dLng, lat + dLat];
-  }
-
   // 免 Key 位置卡片：车牌 + 经纬度 + 墨澜/高德跳转（静态图失败时的回退方案）
   _mapFallbackHtml(L, A) {
     // 高德 URI 单点标注：无需 key，手机可调起高德 App；coordinate=gaode 表示已是 GCJ-02
@@ -721,10 +699,8 @@ class BydIdDashboardCard extends HTMLElement {
   _mapHtml(p) {
     const pt = this._mapPoint(p);
     if (!pt) return `<div class="map-empty">🗺️ 暂无车辆位置数据</div>`;
-    let { lat, lng } = pt;
-    // 高德中国区按 GCJ-02 定位；HA 原始坐标多为 WGS-84，选 wgs84 时转换
-    const isWgs = String(this._config.map_coord || 'wgs84').toLowerCase() === 'wgs84';
-    if (isWgs) [lng, lat] = this._toGcj02(lng, lat);
+    const { lat, lng } = pt;
+    // byd_china 的车辆坐标已是 GCJ-02，高德地图直接使用，不做坐标转换
     const L = lng.toFixed(6), A = lat.toFixed(6);
 
     const key = String(this._config.amap_key || '').trim();
@@ -990,11 +966,6 @@ class BydIdDashboardEditor extends HTMLElement {
         <label>墨澜地图面板路径（可选）</label>
         <input id="map_panel" placeholder="/gaode_maps">
         <div class="hint">位置卡片会显示「打开墨澜地图」按钮，点击跳转此地址。墨澜地图里点左侧设备列表中的本车即可定位。若你的墨澜面板地址不同请改这里；留空则只显示「高德定位」按钮。</div>
-        <label>坐标类型（可选）</label>
-        <select id="map_coord">
-          <option value="wgs84">WGS-84（默认，HA 原始坐标自动转高德坐标）</option>
-          <option value="gcj02">GCJ-02（坐标已是高德偏移坐标时选此项）</option>
-        </select>
       </div>`;
       this._root.querySelector('#plate').addEventListener('input', (e) => {
         const raw = e.target.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean);
@@ -1017,10 +988,6 @@ class BydIdDashboardEditor extends HTMLElement {
         this._config.map_panel = e.target.value.trim();
         this._fire();
       });
-      this._root.querySelector('#map_coord').addEventListener('change', (e) => {
-        this._config.map_coord = e.target.value;
-        this._fire();
-      });
     }
     const pl = this._config.plate;
     this._root.querySelector('#plate').value = Array.isArray(pl) ? pl.join(',') : (pl || '');
@@ -1028,7 +995,6 @@ class BydIdDashboardEditor extends HTMLElement {
     this._root.querySelector('#amap_key').value = this._config.amap_key || '';
     this._root.querySelector('#map_zoom').value = this._config.map_zoom || '';
     this._root.querySelector('#map_panel').value = this._config.map_panel || '/gaode_maps';
-    this._root.querySelector('#map_coord').value = this._config.map_coord || 'wgs84';
   }
 
   _fire() {
@@ -1098,7 +1064,7 @@ class BydCarPanel extends HTMLElement {
       title: cfg.title || '我的车',
       amap_key: cfg.amap_key || '',
       map_zoom: cfg.map_zoom || 15,
-      map_coord: cfg.map_coord || 'wgs84',
+      map_coord: cfg.map_coord || 'gcj02',
       map_panel: cfg.map_panel || '/gaode_maps',
     };
     try {
