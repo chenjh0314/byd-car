@@ -15,7 +15,7 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.5';
+const CARD_VERSION = '2.1.6';
 const SUFFIX_LICENSE = '_license_plate';
 
 class BydIdDashboardCard extends HTMLElement {
@@ -168,11 +168,6 @@ class BydIdDashboardCard extends HTMLElement {
     const action = el.getAttribute('data-action');
     if (action === 'ac_modal_noop') return; // 点弹窗内部空白不关闭
 
-    // 打开 HA 侧边栏（手机窄屏）：HA 官方 ha-menu-button 触发的就是 hass-toggle-menu
-    if (action === 'toggle-menu') {
-      this.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true }));
-      return;
-    }
     // 车牌选择与切换：不依赖实体前缀，放在 !p 检查之前
     if (action === 'switch' || action === 'plate_pick') {
       const pl = el.getAttribute('data-plate');
@@ -422,9 +417,6 @@ class BydIdDashboardCard extends HTMLElement {
     this._root.innerHTML = `${this._style()}
       <ha-card>
         <div class="app-topbar">
-          <button class="topbar-menu" data-action="toggle-menu" title="打开侧边栏" aria-label="打开菜单">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"></path></svg>
-          </button>
           <span class="topbar-title">🚗 ${this._esc(title)}</span>
           ${switcher}
         </div>
@@ -782,15 +774,10 @@ class BydIdDashboardCard extends HTMLElement {
       .plate-opt{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#dff;
         padding:12px 14px;border-radius:10px;font-size:15px;cursor:pointer;text-align:left}
       .plate-opt.on{background:rgba(77,208,225,.18);border-color:#4dd0e1;color:#8fe9f5;font-weight:700}
-      /* 内容区顶栏：HA 原生黑色风格，☰ + 标题 + 右侧车牌选择 */
+      /* 内容区顶栏：HA 原生黑色风格，标题 + 右侧车牌选择 */
       .app-topbar{display:flex;align-items:center;gap:6px;margin:-18px -18px 0;padding:8px 14px 20px;
         border-bottom:none;
         background:#202124;color:#ffffff}
-      .topbar-menu{border:none;background:transparent;color:inherit;cursor:pointer;
-        width:40px;height:40px;border-radius:50%;padding:0;flex:none;
-        display:flex;align-items:center;justify-content:center}
-      .topbar-menu:hover{background:rgba(255,255,255,.12)}
-      .topbar-menu svg{width:24px;height:24px;fill:currentColor}
       .topbar-title{flex:1;min-width:0;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .app-topbar .plate-sel{margin-left:auto;flex:none}
       .badges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
