@@ -7,7 +7,9 @@ this integration only carries configuration (plates / AMap key) to the panel.
 
 from __future__ import annotations
 
+import json
 import logging
+from pathlib import Path
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.config_entries import ConfigEntry
@@ -68,6 +70,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
+def _integration_version() -> str:
+    """Read the integration version from manifest.json as the single source of truth."""
+    try:
+        manifest = Path(__file__).with_name("manifest.json")
+        return json.loads(manifest.read_text(encoding="utf-8")).get("version", "")
+    except (OSError, ValueError):
+        return ""
+
+
 def _panel_config(entry: ConfigEntry) -> dict:
     """Build the config object passed to the frontend panel."""
     data = {**dict(entry.data), **dict(entry.options)}
@@ -79,6 +90,7 @@ def _panel_config(entry: ConfigEntry) -> dict:
         "map_zoom": data.get(CONF_MAP_ZOOM) or DEFAULT_MAP_ZOOM,
         "map_coord": DEFAULT_MAP_COORD,
         "map_panel": data.get(CONF_MAP_PANEL) or DEFAULT_MAP_PANEL,
+        "integration_version": _integration_version(),
     }
 
 
@@ -94,7 +106,7 @@ async def _register_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         webcomponent_name=PANEL_WEBCOMPONENT,
         sidebar_title=sidebar_title,
         sidebar_icon=sidebar_icon,
-        module_url=f"{PANEL_JS_PATH}?v=1.0.8",
+        module_url=f"{PANEL_JS_PATH}?v=1.0.9",
         config=_panel_config(entry),
         require_admin=False,
     )
