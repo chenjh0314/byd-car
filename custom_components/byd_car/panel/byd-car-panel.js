@@ -43,9 +43,18 @@ class BydIdDashboardCard extends HTMLElement {
       throw new Error('请填写车牌号 plate，例如 plate: 沪A12345');
     }
     this._config = config;
-    this._plates = (Array.isArray(config.plate) ? config.plate : [config.plate])
-      .map((x) => String(x).trim())
-      .filter(Boolean);
+    // 车牌支持数组或字符串：字符串按 , ， ; ； 、 和空白拆分（兼容分号等历史填法）
+    const rawPlates = Array.isArray(config.plate)
+      ? config.plate
+      : String(config.plate).split(/[,，;；、\s]+/);
+    this._plates = rawPlates.map((x) => String(x).trim()).filter(Boolean);
+    // 修正历史遗留的错误墨澜地图路径（旧默认值 /local/... 或手填的 /gaode_maps/www/...）
+    if (this._config.map_panel) {
+      const mp = String(this._config.map_panel).trim();
+      if (/^\/local\//.test(mp) || /^\/gaode_maps\/www\//.test(mp)) {
+        this._config.map_panel = '/gaode_maps';
+      }
+    }
     if (!this._currentPlate || !this._plates.includes(this._currentPlate)) {
       this._currentPlate = this._plates[0];
     }
@@ -62,7 +71,7 @@ class BydIdDashboardCard extends HTMLElement {
   }
 
   static getStubConfig() {
-    return { plate: '沪A12345', title: '我的车', map_panel: '/local/gaode_maps/www/index.html', amap_key: '', map_zoom: 15, map_coord: 'wgs84' };
+    return { plate: '沪A12345', title: '我的车', map_panel: '/gaode_maps', amap_key: '', map_zoom: 15, map_coord: 'wgs84' };
   }
 
   /* ---------- 工具 ---------- */
@@ -659,7 +668,7 @@ class BydIdDashboardCard extends HTMLElement {
   _mapFallbackHtml(L, A) {
     // 高德 URI 单点标注：无需 key，手机可调起高德 App；coordinate=gaode 表示已是 GCJ-02
     const amap = `https://uri.amap.com/marker?position=${L},${A}&name=${encodeURIComponent(this._currentPlate)}&src=byd-dashboard&coordinate=gaode&callnative=1`;
-    const panel = String(this._config.map_panel || '/local/gaode_maps/www/index.html').trim();
+    const panel = String(this._config.map_panel || '/gaode_maps').trim();
     const panelHtml = panel
       ? `<a class="map-btn primary" href="${this._esc(panel)}" target="_blank" rel="noopener" title="打开墨澜地图面板，车辆已作为设备显示在图上">🗺️ 打开墨澜地图</a>`
       : '';
@@ -931,7 +940,7 @@ class BydIdDashboardEditor extends HTMLElement {
         <label>静态地图缩放级别（可选，默认 15）</label>
         <input id="map_zoom" placeholder="15" type="number" min="3" max="18">
         <label>墨澜地图面板路径（可选）</label>
-        <input id="map_panel" placeholder="/local/gaode_maps/www/index.html">
+        <input id="map_panel" placeholder="/gaode_maps">
         <div class="hint">位置卡片会显示「打开墨澜地图」按钮，点击跳转此地址。墨澜地图里点左侧设备列表中的本车即可定位。若你的墨澜面板地址不同请改这里；留空则只显示「高德定位」按钮。</div>
         <label>坐标类型（可选）</label>
         <select id="map_coord">
@@ -970,7 +979,7 @@ class BydIdDashboardEditor extends HTMLElement {
     this._root.querySelector('#title').value = this._config.title || '';
     this._root.querySelector('#amap_key').value = this._config.amap_key || '';
     this._root.querySelector('#map_zoom').value = this._config.map_zoom || '';
-    this._root.querySelector('#map_panel').value = this._config.map_panel || '/local/gaode_maps/www/index.html';
+    this._root.querySelector('#map_panel').value = this._config.map_panel || '/gaode_maps';
     this._root.querySelector('#map_coord').value = this._config.map_coord || 'wgs84';
   }
 
@@ -1042,7 +1051,7 @@ class BydCarPanel extends HTMLElement {
       amap_key: cfg.amap_key || '',
       map_zoom: cfg.map_zoom || 15,
       map_coord: cfg.map_coord || 'wgs84',
-      map_panel: cfg.map_panel || '/local/gaode_maps/www/index.html',
+      map_panel: cfg.map_panel || '/gaode_maps',
     };
     try {
       this._card.setConfig(conf);
