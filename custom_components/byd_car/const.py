@@ -18,7 +18,7 @@ DEFAULT_SIDEBAR_ICON = "mdi:car-electric"
 DEFAULT_AMAP_KEY = ""
 DEFAULT_MAP_ZOOM = 15
 DEFAULT_MAP_COORD = "wgs84"
-DEFAULT_MAP_PANEL = "/local/gaode_maps/www/index.html"
+DEFAULT_MAP_PANEL = "/gaode_maps"
 
 # Panel / frontend resources
 PANEL_URL_PATH = "byd-car"               # 侧边栏入口 URL（/byd-car）
