@@ -15,7 +15,7 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.8';
+const CARD_VERSION = '2.1.9';
 const SUFFIX_LICENSE = '_license_plate';
 
 class BydIdDashboardCard extends HTMLElement {
@@ -579,7 +579,7 @@ class BydIdDashboardCard extends HTMLElement {
             </div>
           </section>
         </div>
-        <div class="foot">BYD ID Dashboard v${CARD_VERSION} · 车牌自动发现实体 · 数据源 byd_china</div>
+        <div class="foot">${this._config.integration_version ? `BYD Car 集成 v${this._config.integration_version}` : `BYD ID Dashboard v${CARD_VERSION}`} · 车牌自动发现实体 · 数据源 byd_china</div>
       </ha-card>
       ${this._acModalHtml()}
       ${this._plateModalHtml()}`;
@@ -1066,6 +1066,7 @@ class BydCarPanel extends HTMLElement {
       map_zoom: cfg.map_zoom || 15,
       map_coord: cfg.map_coord || 'gcj02',
       map_panel: cfg.map_panel || '/gaode_maps',
+      integration_version: cfg.integration_version || '',
     };
     try {
       this._card.setConfig(conf);
