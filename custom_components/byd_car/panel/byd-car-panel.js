@@ -15,7 +15,7 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.3';
+const CARD_VERSION = '2.1.4';
 const SUFFIX_LICENSE = '_license_plate';
 
 class BydIdDashboardCard extends HTMLElement {
@@ -790,8 +790,8 @@ class BydIdDashboardCard extends HTMLElement {
         padding:12px 14px;border-radius:10px;font-size:15px;cursor:pointer;text-align:left}
       .plate-opt.on{background:rgba(77,208,225,.18);border-color:#4dd0e1;color:#8fe9f5;font-weight:700}
       /* 内容区顶栏：与 HA 原生顶栏一致的黑色，只放一个 ← 返回箭头 */
-      .app-topbar{display:flex;align-items:center;margin:-16px -16px 14px;padding:6px 12px;
-        border-bottom:1px solid rgba(255,255,255,.10);
+      .app-topbar{display:flex;align-items:center;margin:-18px -18px 0;padding:8px 14px 20px;
+        border-bottom:none;
         background:#202124;color:#ffffff}
       .topbar-back{border:none;background:transparent;color:inherit;cursor:pointer;
         width:40px;height:40px;border-radius:50%;padding:0;flex:none;
