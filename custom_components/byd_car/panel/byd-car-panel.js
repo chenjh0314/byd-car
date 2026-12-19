@@ -1,5 +1,5 @@
 /* ============================================================
- * BYD ID Dashboard Card  v2.1.1
+ * BYD ID Dashboard Card  v2.1.12
  * 三栏车辆仪表盘（VW ID4 Dashboard 仅作布局参考，全部数据取自 BYD 真实实体）
  *
  * 核心特性：
@@ -15,7 +15,7 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.11';
+const CARD_VERSION = '2.1.12';
 const SUFFIX_LICENSE = '_license_plate';
 
 class BydIdDashboardCard extends HTMLElement {
@@ -29,6 +29,14 @@ class BydIdDashboardCard extends HTMLElement {
     this._acModal = null; // 开空调设置弹窗状态：{ plate, temp, fan, preset, swing }
     this._plateModal = false; // 车牌选择弹窗开关
     this._temps = {}; // 每辆车的设定温度（climate.temperature 读不回，本地记忆），key=prefix
+    // 高德 JS 交互地图：容器 DOM 跨 _render 复用，避免实体刷新重置缩放/平移视角
+    this._amapHost = null;      // 持久地图容器 DOM
+    this._amap = null;          // AMap.Map 实例
+    this._amapMarker = null;    // 车辆打点
+    this._amapPosSig = '';      // 上次打点对应的 车牌|lng,lat
+    this._amapCfgSig = '';      // 上次建图对应的 key|secret|zoom
+    this._amapLoading = false;
+    this._amapFailed = false;   // JS API 加载失败（如 CSP 拦截）→ 回退静态图
   }
 
   connectedCallback() {
@@ -37,6 +45,14 @@ class BydIdDashboardCard extends HTMLElement {
       this._root.addEventListener('click', (e) => this._onClick(e));
     }
     this._render();
+  }
+
+  disconnectedCallback() {
+    // 面板卸载时销毁地图实例，避免残留定时器/事件
+    try { if (this._amap && this._amap.destroy) this._amap.destroy(); } catch (e) {}
+    this._amap = null;
+    this._amapMarker = null;
+    this._amapHost = null;
   }
 
   setConfig(config) {
@@ -65,7 +81,7 @@ class BydIdDashboardCard extends HTMLElement {
   }
 
   static getStubConfig() {
-    return { plate: '沪A12345', title: '我的车', amap_key: '', map_zoom: 15 };
+    return { plate: '沪A12345', title: '我的车', amap_key: '', amap_js_key: '', amap_js_secret: '', map_zoom: 15 };
   }
 
   /* ---------- 工具 ---------- */
@@ -579,6 +595,8 @@ class BydIdDashboardCard extends HTMLElement {
 
     // 静态地图失败回退：innerHTML 重建后重新绑定图片 error 事件
     this._wireMap();
+    // 交互地图：innerHTML 重建后把持久容器挂回新 slot（不重建 AMap 实例，保留视角）
+    this._wireAmap();
   }
 
   /* 车牌选择弹窗：点击顶部「车牌 ▾」弹出，选中即切换 */
@@ -713,7 +731,8 @@ class BydIdDashboardCard extends HTMLElement {
     </div>`;
   }
 
-  // 高德地图面板：有有效 Web服务 Key 显示静态地图打点，失败自动回退位置卡片。代码不内置任何 key
+  // 高德地图面板：有 JS Key+安全密钥 → 卡片内可缩放交互地图；否则静态图；再失败回退位置卡片。
+  // 代码不内置任何 key，全部来自配置。
   _mapHtml(p) {
     const pt = this._mapPoint(p);
     if (!pt) return `<div class="map-empty">🗺️ 暂无车辆位置数据</div>`;
@@ -722,9 +741,21 @@ class BydIdDashboardCard extends HTMLElement {
     const [gcjLat, gcjLng] = this._toGcj02(lat, lng);
     const L = gcjLng.toFixed(6), A = gcjLat.toFixed(6);
 
+    const jsKey = String(this._config.amap_js_key || '').trim();
+    const jsSecret = String(this._config.amap_js_secret || '').trim();
     const key = String(this._config.amap_key || '').trim();
+    const validJs = jsKey && jsSecret
+      && !/请在|apply|your[ _-]?key|占位|placeholder|replace|这里/i.test(jsKey + jsSecret);
     const validKey = key && !/请在|apply|your[ _-]?key|占位|placeholder|replace|这里/i.test(key);
     const fallback = this._mapFallbackHtml(L, A);
+
+    // 交互地图优先：JS Key + 安全密钥齐全且未失败时，渲染持久容器（脚本加载与实例在 _wireAmap 处理）
+    if (validJs && !this._amapFailed) {
+      return `<div class="map-amap-wrap">
+        <div class="map-amap-slot" data-lng="${L}" data-lat="${A}"></div>
+        <div class="map-amap-tip">可缩放 · 拖动 · 双指手势 · <a href="https://uri.amap.com/marker?position=${L},${A}&name=${encodeURIComponent(this._currentPlate)}&src=byd-dashboard&coordinate=gaode&callnative=1" target="_blank" rel="noopener">在高德 App 打开</a></div>
+      </div>`;
+    }
 
     if (!validKey) {
       return `<div class="map-static-wrap">${fallback}</div>`;
@@ -755,6 +786,114 @@ class BydIdDashboardCard extends HTMLElement {
         if (fb) fb.hidden = false;
       }, { once: true });
     });
+  }
+
+  // 交互地图接入：脚本全局只加载一次；AMap.Map 实例只创建一次，跨 _render 复用容器。
+  // 车辆数据刷新时只更新打点位置，不重建实例 → 用户的缩放/平移视角保持不变。
+  _wireAmap() {
+    if (!this._root) return;
+    const slot = this._root.querySelector('.map-amap-slot');
+    if (!slot) {
+      // 当前不是交互地图模式（无 JS Key、加载失败或还没定位）：标记待重连
+      this._amapSlotPending = true;
+      return;
+    }
+    this._amapSlotPending = false;
+    const jsKey = String(this._config.amap_js_key || '').trim();
+    const jsSecret = String(this._config.amap_js_secret || '').trim();
+    if (!jsKey || !jsSecret || this._amapFailed) return;
+    const zoom = Math.max(3, Math.min(18, parseInt(this._config.map_zoom, 10) || 15));
+    const L = slot.getAttribute('data-lng'), A = slot.getAttribute('data-lat');
+    const cfgSig = `${jsKey}|${jsSecret}|${zoom}`;
+
+    // 配置变了（换 Key/缩放）→ 销毁旧实例重建
+    if (this._amap && this._amapCfgSig !== cfgSig) {
+      try { this._amap.destroy(); } catch (e) {}
+      this._amap = null; this._amapMarker = null; this._amapHost = null; this._amapPosSig = '';
+    }
+
+    // 持久容器：首次创建，之后每次 innerHTML 重建都把同一个节点挂回新 slot
+    if (!this._amapHost) {
+      this._amapHost = document.createElement('div');
+      this._amapHost.className = 'amap-host';
+    }
+    if (this._amapHost.parentElement !== slot) slot.appendChild(this._amapHost);
+
+    // 已有实例：只移动打点 / 切车牌时回中
+    if (this._amap) {
+      const sig = `${this._currentPlate}|${L},${A}`;
+      if (this._amapPosSig !== sig) {
+        const plateChanged = !this._amapPosSig.startsWith(`${this._currentPlate}|`);
+        this._amapPosSig = sig;
+        try {
+          if (this._amapMarker) {
+            this._amapMarker.setPosition([Number(L), Number(A)]);
+            this._amapMarker.setTitle(this._currentPlate || '车辆');
+          } else {
+            this._amapMarker = new window.AMap.Marker({
+              position: [Number(L), Number(A)], title: this._currentPlate || '车辆',
+            });
+            this._amap.add(this._amapMarker);
+          }
+          if (plateChanged) this._amap.setCenter([Number(L), Number(A)]);
+        } catch (e) {}
+      }
+      try { this._amap.resize(); } catch (e) {}
+      return;
+    }
+
+    // 首次建图：加载 JS API（全局单例）
+    this._amapLoadAmap(jsKey, jsSecret, zoom, L, A, cfgSig);
+  }
+
+  _amapLoadAmap(jsKey, jsSecret, zoom, L, A, cfgSig) {
+    if (this._amapLoading) return;
+    this._amapLoading = true;
+    const done = () => {
+      this._amapLoading = false;
+      if (!window.AMap || !window.AMap.Map || !this._amapHost) {
+        this._amapFailToStatic();
+        return;
+      }
+      try {
+        window._AMapSecurityConfig = { securityJsCode: jsSecret };
+        const map = new window.AMap.Map(this._amapHost, {
+          zoom, center: [Number(L), Number(A)], resizeEnable: true, viewMode: '2D',
+        });
+        map.plugin(['AMap.ToolBar', 'AMap.Scale'], () => {
+          try {
+            map.addControl(new window.AMap.ToolBar({ position: 'RB' }));
+            map.addControl(new window.AMap.Scale({ position: 'LB' }));
+          } catch (e) {}
+        });
+        const marker = new window.AMap.Marker({
+          position: [Number(L), Number(A)], title: this._currentPlate || '车辆',
+        });
+        map.add(marker);
+        this._amap = map;
+        this._amapMarker = marker;
+        this._amapCfgSig = cfgSig;
+        this._amapPosSig = `${this._currentPlate}|${L},${A}`;
+      } catch (e) {
+        this._amapFailToStatic();
+      }
+    };
+    if (window.AMap && window.AMap.Map) { done(); return; }
+    // 安全密钥必须在脚本加载前设置（高德 JS API 2.0 要求）
+    window._AMapSecurityConfig = { securityJsCode: jsSecret };
+    const s = document.createElement('script');
+    s.src = `https://webapi.amap.com/maps?v=2.0&key=${encodeURIComponent(jsKey)}`;
+    s.async = true;
+    s.onload = done;
+    s.onerror = () => this._amapFailToStatic();
+    document.head.appendChild(s);
+  }
+
+  _amapFailToStatic() {
+    this._amapLoading = false;
+    this._amapFailed = true;
+    this._amapHost = null;
+    this._render();
   }
 
   _style() {
@@ -833,6 +972,11 @@ class BydIdDashboardCard extends HTMLElement {
       .map-empty{height:100px;display:flex;flex-direction:column;align-items:center;justify-content:center;
         gap:6px;background:rgba(0,0,0,.16);border-radius:10px;font-size:13px;opacity:.72}
       .map-empty small{font-size:10px;opacity:.8}
+      .map-amap-wrap{min-width:0;overflow:hidden}
+      .map-amap-slot{height:190px;border-radius:10px;overflow:hidden;background:rgba(0,0,0,.18)}
+      .amap-host{width:100%;height:100%}
+      .map-amap-tip{font-size:11px;opacity:.75;margin-top:7px;line-height:1.5}
+      .map-amap-tip a{color:#bff3ff;text-decoration:underline}
       .map-static-wrap{min-width:0;overflow:hidden}
       .map-link{display:block;position:relative;border-radius:10px;overflow:hidden;text-decoration:none;min-height:120px}
       .map-static-img{display:block;width:100%;height:auto;min-height:120px;border-radius:10px;background:rgba(0,0,0,.16)}
@@ -979,6 +1123,12 @@ class BydIdDashboardEditor extends HTMLElement {
         <label>高德 Web服务 Key（可选，显示静态地图）</label>
         <input id="amap_key" placeholder="你的高德 Web服务 Key">
         <div class="hint">填了才会显示带车辆打点的静态地图；留空或 Key 无效时自动回退到「位置卡片 + 高德定位」，不会破图。Key 需在 console.amap.com 申请，服务平台选「Web服务」（不是 Web端 JS API）。本项目不内置任何 Key。</div>
+        <label>高德 Web端 JS API Key（可选，卡片内可缩放地图）</label>
+        <input id="amap_js_key" placeholder="你的高德 Web端(JS API) Key">
+        <div class="hint">与上面的 Web服务 Key 是两种不同 Key。填了 JS Key + 安全密钥，卡片内地图就能缩放/拖动；不填则用静态地图。需在 console.amap.com 申请「Web端(JS API)」并配置域名白名单。</div>
+        <label>高德 JS API 安全密钥 jscode（可选，与 JS Key 配套）</label>
+        <input id="amap_js_secret" placeholder="申请 JS Key 时一并给出的安全密钥">
+        <div class="hint">高德 JS API 2.0 要求同时提供安全密钥。JS Key + 安全密钥缺一不可，否则自动退回静态地图。</div>
         <label>静态地图缩放级别（可选，默认 15）</label>
         <input id="map_zoom" placeholder="15" type="number" min="3" max="18">
       </div>`;
@@ -995,6 +1145,14 @@ class BydIdDashboardEditor extends HTMLElement {
         this._config.amap_key = e.target.value.trim();
         this._fire();
       });
+      this._root.querySelector('#amap_js_key').addEventListener('input', (e) => {
+        this._config.amap_js_key = e.target.value.trim();
+        this._fire();
+      });
+      this._root.querySelector('#amap_js_secret').addEventListener('input', (e) => {
+        this._config.amap_js_secret = e.target.value.trim();
+        this._fire();
+      });
       this._root.querySelector('#map_zoom').addEventListener('input', (e) => {
         this._config.map_zoom = e.target.value;
         this._fire();
@@ -1004,6 +1162,8 @@ class BydIdDashboardEditor extends HTMLElement {
     this._root.querySelector('#plate').value = Array.isArray(pl) ? pl.join(',') : (pl || '');
     this._root.querySelector('#title').value = this._config.title || '';
     this._root.querySelector('#amap_key').value = this._config.amap_key || '';
+    this._root.querySelector('#amap_js_key').value = this._config.amap_js_key || '';
+    this._root.querySelector('#amap_js_secret').value = this._config.amap_js_secret || '';
     this._root.querySelector('#map_zoom').value = this._config.map_zoom || '';
   }
 
@@ -1073,6 +1233,8 @@ class BydCarPanel extends HTMLElement {
       plate: cfg.plate || [],
       title: cfg.title || '我的车',
       amap_key: cfg.amap_key || '',
+      amap_js_key: cfg.amap_js_key || '',
+      amap_js_secret: cfg.amap_js_secret || '',
       map_zoom: cfg.map_zoom || 15,
       integration_version: cfg.integration_version || '',
     };
