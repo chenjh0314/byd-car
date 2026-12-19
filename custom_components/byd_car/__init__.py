@@ -24,7 +24,6 @@ from .const import (
     CONF_SIDEBAR_TITLE,
     CONF_TITLE,
     DEFAULT_AMAP_KEY,
-    DEFAULT_MAP_COORD,
     DEFAULT_MAP_ZOOM,
     DEFAULT_SIDEBAR_ICON,
     DEFAULT_SIDEBAR_TITLE,
@@ -86,7 +85,6 @@ def _panel_config(entry: ConfigEntry) -> dict:
         "title": data.get(CONF_TITLE) or DEFAULT_TITLE,
         "amap_key": data.get(CONF_AMAP_KEY) or DEFAULT_AMAP_KEY,
         "map_zoom": data.get(CONF_MAP_ZOOM) or DEFAULT_MAP_ZOOM,
-        "map_coord": DEFAULT_MAP_COORD,
         "integration_version": _integration_version(),
     }
 
@@ -103,7 +101,7 @@ async def _register_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         webcomponent_name=PANEL_WEBCOMPONENT,
         sidebar_title=sidebar_title,
         sidebar_icon=sidebar_icon,
-        module_url=f"{PANEL_JS_PATH}?v=1.0.10",
+        module_url=f"{PANEL_JS_PATH}?v=1.0.11",
         config=_panel_config(entry),
         require_admin=False,
     )
