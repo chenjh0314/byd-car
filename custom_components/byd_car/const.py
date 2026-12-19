@@ -15,7 +15,6 @@ DEFAULT_SIDEBAR_TITLE = "BYD 车辆"
 DEFAULT_SIDEBAR_ICON = "mdi:car-electric"
 DEFAULT_AMAP_KEY = ""
 DEFAULT_MAP_ZOOM = 15
-DEFAULT_MAP_COORD = "gcj02"  # 内部固定：byd_china 坐标已是 GCJ-02，不转换、不暴露给用户
 
 # Panel / frontend resources
 PANEL_URL_PATH = "byd-car"               # 侧边栏入口 URL（/byd-car）
