@@ -1,5 +1,5 @@
 /* ============================================================
- * BYD ID Dashboard Card  v2.1.14
+ * BYD ID Dashboard Card  v2.1.15
  * 三栏车辆仪表盘（VW ID4 Dashboard 仅作布局参考，全部数据取自 BYD 真实实体）
  *
  * 核心特性：
@@ -15,7 +15,7 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.14';
+const CARD_VERSION = '2.1.15';
 const SUFFIX_LICENSE = '_license_plate';
 
 class BydIdDashboardCard extends HTMLElement {
@@ -221,6 +221,24 @@ class BydIdDashboardCard extends HTMLElement {
     }
     if (action === 'plate_open') { this._plateModal = true; this._render(); return; }
     if (action === 'plate_close') { this._plateModal = false; this._render(); return; }
+
+    // 地图缩放自绘控件：放大/缩小/回到车辆。事件委托挂在 shadow root，
+    // 按钮每次 innerHTML 重建都会重新生成，但委托仍在，不受重建影响。
+    if (action === 'map_zoom_in' || action === 'map_zoom_out' || action === 'map_zoom_home') {
+      if (!this._amap) return;
+      try {
+        const z = this._amap.getZoom();
+        if (action === 'map_zoom_in') this._amap.setZoom(Math.min(18, z + 1));
+        else if (action === 'map_zoom_out') this._amap.setZoom(Math.max(3, z - 1));
+        else {
+          const slot = this._root.querySelector('.map-amap-slot');
+          const L = slot && slot.getAttribute('data-lng');
+          const A = slot && slot.getAttribute('data-lat');
+          if (L && A) this._amap.setCenter([Number(L), Number(A)]);
+        }
+      } catch (e) {}
+      return;
+    }
 
     const p = this._findPrefix(this._currentPlate);
     if (!p) return;
@@ -781,7 +799,12 @@ class BydIdDashboardCard extends HTMLElement {
     if (validJs && !this._amapFailed) {
       return `<div class="map-amap-wrap">
         <div class="map-amap-slot" data-lng="${L}" data-lat="${A}"></div>
-        <div class="map-amap-tip">可缩放 · 拖动 · 双指手势 · <a href="https://uri.amap.com/marker?position=${L},${A}&name=${encodeURIComponent(this._currentPlate)}&src=byd-dashboard&coordinate=gaode&callnative=1" target="_blank" rel="noopener">在高德 App 打开</a></div>
+        <div class="map-zoom-ctl">
+          <button class="mz-btn" data-action="map_zoom_in" title="放大" aria-label="放大">＋</button>
+          <button class="mz-btn" data-action="map_zoom_out" title="缩小" aria-label="缩小">－</button>
+          <button class="mz-btn" data-action="map_zoom_home" title="回到车辆" aria-label="回到车辆">◎</button>
+        </div>
+        <div class="map-amap-tip">点右上角 ＋ / － 缩放，拖动平移，手机双指缩放 · <a href="https://uri.amap.com/marker?position=${L},${A}&name=${encodeURIComponent(this._currentPlate)}&src=byd-dashboard&coordinate=gaode&callnative=1" target="_blank" rel="noopener">在高德 App 打开</a></div>
       </div>`;
     }
 
@@ -872,14 +895,15 @@ class BydIdDashboardCard extends HTMLElement {
       }
       try {
         window._AMapSecurityConfig = { securityJsCode: jsSecret };
+        // 显式开启全部交互：手机 WebView 里 touchZoom 默认可能被拦截，必须显式声明。
+        // 不再用高德自带 ToolBar（小容器 + 手机端按钮易被 overflow 裁切/点不到），
+        // 改用卡片自绘的 ＋/－/◎ 大按钮，见 _mapHtml 与 _onClick。
         const map = new window.AMap.Map(this._amapHost, {
           zoom, center: [Number(L), Number(A)], resizeEnable: true, viewMode: '2D',
+          zoomEnable: true, dragEnable: true, scrollWheel: true, touchZoom: true,
         });
-        map.plugin(['AMap.ToolBar', 'AMap.Scale'], () => {
-          try {
-            map.addControl(new window.AMap.ToolBar({ position: 'RB' }));
-            map.addControl(new window.AMap.Scale({ position: 'LB' }));
-          } catch (e) {}
+        map.plugin(['AMap.Scale'], () => {
+          try { map.addControl(new window.AMap.Scale({ position: 'LB' })); } catch (e) {}
         });
         const marker = new window.AMap.Marker({
           position: [Number(L), Number(A)], title: this._currentPlate || '车辆',
@@ -987,10 +1011,19 @@ class BydIdDashboardCard extends HTMLElement {
       .map-empty{height:100px;display:flex;flex-direction:column;align-items:center;justify-content:center;
         gap:6px;background:rgba(0,0,0,.16);border-radius:10px;font-size:13px;opacity:.72}
       .map-empty small{font-size:10px;opacity:.8}
-      .map-amap-wrap{min-width:0;overflow:hidden}
+      .map-amap-wrap{position:relative;min-width:0;overflow:hidden}
       /* position:relative 关键：高德 marker/覆盖物用绝对定位，必须相对地图容器而非整个页面 */
       .map-amap-slot{position:relative;height:190px;border-radius:10px;overflow:hidden;background:rgba(0,0,0,.18)}
-      .amap-host{position:relative;width:100%;height:100%;overflow:hidden}
+      .amap-host{position:relative;width:100%;height:100%;overflow:hidden;touch-action:none}
+      /* 自绘缩放控件：替代高德 ToolBar，44px 大按钮电脑可点、手机触摸可靠 */
+      .map-zoom-ctl{position:absolute;right:8px;top:8px;z-index:6;display:flex;flex-direction:column;gap:5px}
+      .mz-btn{width:36px;height:36px;border:1px solid rgba(255,255,255,.38);border-radius:9px;
+        background:rgba(8,44,58,.86);color:#eaf7fb;font-size:20px;line-height:1;cursor:pointer;
+        display:flex;align-items:center;justify-content:center;padding:0;font-family:inherit;
+        box-shadow:0 2px 6px rgba(0,0,0,.35);user-select:none;-webkit-user-select:none}
+      .mz-btn:hover{background:rgba(77,208,225,.42)}
+      .mz-btn:active{transform:scale(.92)}
+      @media(max-width:900px){.mz-btn{width:44px;height:44px;font-size:24px}}
       .map-amap-tip{font-size:11px;opacity:.75;margin-top:7px;line-height:1.5}
       .map-amap-tip a{color:#bff3ff;text-decoration:underline}
       .map-static-wrap{min-width:0;overflow:hidden}
