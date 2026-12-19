@@ -1,5 +1,5 @@
 /* ============================================================
- * BYD ID Dashboard Card  v2.1.13
+ * BYD ID Dashboard Card  v2.1.14
  * 三栏车辆仪表盘（VW ID4 Dashboard 仅作布局参考，全部数据取自 BYD 真实实体）
  *
  * 核心特性：
@@ -15,7 +15,7 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.13';
+const CARD_VERSION = '2.1.14';
 const SUFFIX_LICENSE = '_license_plate';
 
 class BydIdDashboardCard extends HTMLElement {
@@ -36,7 +36,8 @@ class BydIdDashboardCard extends HTMLElement {
     this._amapPosSig = '';      // 上次打点对应的 车牌|lng,lat
     this._amapCfgSig = '';      // 上次建图对应的 key|secret|zoom
     this._amapLoading = false;
-    this._amapFailed = false;   // JS API 加载失败（如 CSP 拦截）→ 回退静态图
+    this._amapFailed = false;   // JS API 加载失败（如 CSP 拦截）→ 回退位置卡片
+    this._lastRenderSig = null; // 渲染签名：数据无变化则跳过重建，避免交互地图闪烁
   }
 
   connectedCallback() {
@@ -73,7 +74,33 @@ class BydIdDashboardCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    // 数据签名未变则跳过重建：交互地图容器不再被反复 detach/attach，消除闪烁。
+    // 弹窗/车牌切换等交互由 _onClick/_fire 主动调 _render，不受此节流影响。
+    const sig = this._renderSig();
+    if (sig === this._lastRenderSig) return;
     this._render();
+  }
+
+  // 渲染签名：把当前车牌相关实体状态 + 影响布局的交互状态拼成一个字符串。
+  // 只要这些值不变，_render 产生的 DOM 就完全一致，可以安全跳过。
+  _renderSig() {
+    const parts = [this._currentPlate, this._plates.join(','), this._plateModal ? '1' : '0',
+      this._acModal ? JSON.stringify(this._acModal) : '0', this._config.title || '',
+      String(this._config.map_zoom || ''), String(this._config.amap_js_key || ''),
+      String(this._config.amap_js_secret || '')];
+    const p = this._findPrefix(this._currentPlate);
+    if (p && this._hass && this._hass.states) {
+      // 扫描该车所有实体，把 state 与展示相关的 attributes 纳入签名
+      for (const id of Object.keys(this._hass.states)) {
+        if (id.startsWith(`sensor.${p}_`) || id.startsWith(`device_tracker.${p}_`) ||
+            id.startsWith(`climate.${p}_`) || id.startsWith(`lock.${p}_`) ||
+            id.startsWith(`binary_sensor.${p}_`)) {
+          const e = this._hass.states[id];
+          parts.push(id, e.state, e.attributes && e.attributes.gps_last_updated || '');
+        }
+      }
+    }
+    return parts.join('|');
   }
 
   getCardSize() {
@@ -288,6 +315,8 @@ class BydIdDashboardCard extends HTMLElement {
 
   _render() {
     if (!this._root || !this._hass) return;
+    // 主动渲染（车牌切换/弹窗/配置变更）也同步签名，避免下次 hass 更新重复重建
+    this._lastRenderSig = this._renderSig();
 
     const p = this._findPrefix(this._currentPlate);
     const title = this._config.title || '我的车';
@@ -959,8 +988,9 @@ class BydIdDashboardCard extends HTMLElement {
         gap:6px;background:rgba(0,0,0,.16);border-radius:10px;font-size:13px;opacity:.72}
       .map-empty small{font-size:10px;opacity:.8}
       .map-amap-wrap{min-width:0;overflow:hidden}
-      .map-amap-slot{height:190px;border-radius:10px;overflow:hidden;background:rgba(0,0,0,.18)}
-      .amap-host{width:100%;height:100%}
+      /* position:relative 关键：高德 marker/覆盖物用绝对定位，必须相对地图容器而非整个页面 */
+      .map-amap-slot{position:relative;height:190px;border-radius:10px;overflow:hidden;background:rgba(0,0,0,.18)}
+      .amap-host{position:relative;width:100%;height:100%;overflow:hidden}
       .map-amap-tip{font-size:11px;opacity:.75;margin-top:7px;line-height:1.5}
       .map-amap-tip a{color:#bff3ff;text-decoration:underline}
       .map-static-wrap{min-width:0;overflow:hidden}
