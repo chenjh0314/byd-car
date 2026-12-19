@@ -15,12 +15,16 @@ from homeassistant.helpers import selector
 
 from .const import (
     CONF_AMAP_KEY,
+    CONF_AMAP_JS_KEY,
+    CONF_AMAP_JS_SECRET,
     CONF_MAP_ZOOM,
     CONF_PLATES,
     CONF_SIDEBAR_ICON,
     CONF_SIDEBAR_TITLE,
     CONF_TITLE,
     DEFAULT_AMAP_KEY,
+    DEFAULT_AMAP_JS_KEY,
+    DEFAULT_AMAP_JS_SECRET,
     DEFAULT_MAP_ZOOM,
     DEFAULT_SIDEBAR_ICON,
     DEFAULT_SIDEBAR_TITLE,
@@ -53,6 +57,8 @@ def _advanced_schema(defaults: dict[str, Any]) -> vol.Schema:
         {
             vol.Optional(CONF_SIDEBAR_ICON, default=defaults.get(CONF_SIDEBAR_ICON, DEFAULT_SIDEBAR_ICON)): selector.TextSelector(),
             vol.Optional(CONF_MAP_ZOOM, default=defaults.get(CONF_MAP_ZOOM, DEFAULT_MAP_ZOOM)): vol.Coerce(int),
+            vol.Optional(CONF_AMAP_JS_KEY, default=defaults.get(CONF_AMAP_JS_KEY, DEFAULT_AMAP_JS_KEY)): selector.TextSelector(),
+            vol.Optional(CONF_AMAP_JS_SECRET, default=defaults.get(CONF_AMAP_JS_SECRET, DEFAULT_AMAP_JS_SECRET)): selector.TextSelector(),
         }
     )
 
