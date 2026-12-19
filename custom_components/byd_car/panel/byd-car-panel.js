@@ -15,7 +15,7 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.9';
+const CARD_VERSION = '2.1.10';
 const SUFFIX_LICENSE = '_license_plate';
 
 class BydIdDashboardCard extends HTMLElement {
@@ -49,13 +49,6 @@ class BydIdDashboardCard extends HTMLElement {
       ? config.plate
       : String(config.plate).split(/[,，;；、\s]+/);
     this._plates = rawPlates.map((x) => String(x).trim()).filter(Boolean);
-    // 修正历史遗留的错误墨澜地图路径（旧默认值 /local/... 或手填的 /gaode_maps/www/...）
-    if (this._config.map_panel) {
-      const mp = String(this._config.map_panel).trim();
-      if (/^\/local\//.test(mp) || /^\/gaode_maps\/www\//.test(mp)) {
-        this._config.map_panel = '/gaode_maps';
-      }
-    }
     if (!this._currentPlate || !this._plates.includes(this._currentPlate)) {
       this._currentPlate = this._plates[0];
     }
@@ -72,7 +65,7 @@ class BydIdDashboardCard extends HTMLElement {
   }
 
   static getStubConfig() {
-    return { plate: '沪A12345', title: '我的车', map_panel: '/gaode_maps', amap_key: '', map_zoom: 15, map_coord: 'gcj02' };
+    return { plate: '沪A12345', title: '我的车', amap_key: '', map_zoom: 15, map_coord: 'gcj02' };
   }
 
   /* ---------- 工具 ---------- */
@@ -671,14 +664,10 @@ class BydIdDashboardCard extends HTMLElement {
     return { lat, lng };
   }
 
-  // 免 Key 位置卡片：车牌 + 经纬度 + 墨澜/高德跳转（静态图失败时的回退方案）
+  // 免 Key 位置卡片：车牌 + 经纬度 + 高德定位（静态图失败时的回退方案）
   _mapFallbackHtml(L, A) {
     // 高德 URI 单点标注：无需 key，手机可调起高德 App；coordinate=gaode 表示已是 GCJ-02
     const amap = `https://uri.amap.com/marker?position=${L},${A}&name=${encodeURIComponent(this._currentPlate)}&src=byd-dashboard&coordinate=gaode&callnative=1`;
-    const panel = String(this._config.map_panel || '/gaode_maps').trim();
-    const panelHtml = panel
-      ? `<a class="map-btn primary" href="${this._esc(panel)}" target="_blank" rel="noopener" title="打开墨澜地图面板，车辆已作为设备显示在图上">🗺️ 打开墨澜地图</a>`
-      : '';
     return `<div class="map-card">
       <div class="map-coord-row">
         <div class="map-pin">📍</div>
@@ -688,10 +677,8 @@ class BydIdDashboardCard extends HTMLElement {
         </div>
       </div>
       <div class="map-btns">
-        ${panelHtml}
-        <a class="map-btn" href="${this._esc(amap)}" target="_blank" rel="noopener" title="免 Key，在高德地图/App 中定位到车辆">📱 高德定位</a>
+        <a class="map-btn primary" href="${this._esc(amap)}" target="_blank" rel="noopener" title="免 Key，在高德地图/App 中定位到车辆">📱 高德定位</a>
       </div>
-      <div class="map-hint">墨澜地图里点左侧设备列表中的本车即可定位</div>
     </div>`;
   }
 
@@ -831,7 +818,6 @@ class BydIdDashboardCard extends HTMLElement {
         font-size:12px;font-weight:700;background:rgba(255,255,255,.14);color:#eaf7fb;border:1px solid rgba(255,255,255,.18)}
       .map-btn.primary{background:#4dd0e1;color:#042b38;border-color:#4dd0e1}
       .map-btn:hover{filter:brightness(1.12)}
-      .map-hint{font-size:9px;opacity:.6;margin-top:8px;line-height:1.5}
       .chip-row{margin-bottom:10px;display:flex;gap:6px;flex-wrap:wrap}
       .chip{display:inline-block;padding:4px 12px;border-radius:12px;background:rgba(255,255,255,.14);font-size:11px}
       .chip.on{background:#ffb74d;color:#3a2600;font-weight:700}
@@ -963,9 +949,6 @@ class BydIdDashboardEditor extends HTMLElement {
         <div class="hint">填了才会显示带车辆打点的静态地图；留空或 Key 无效时自动回退到「位置卡片 + 高德定位」，不会破图。Key 需在 console.amap.com 申请，服务平台选「Web服务」（不是 Web端 JS API）。本项目不内置任何 Key。</div>
         <label>静态地图缩放级别（可选，默认 15）</label>
         <input id="map_zoom" placeholder="15" type="number" min="3" max="18">
-        <label>墨澜地图面板路径（可选）</label>
-        <input id="map_panel" placeholder="/gaode_maps">
-        <div class="hint">位置卡片会显示「打开墨澜地图」按钮，点击跳转此地址。墨澜地图里点左侧设备列表中的本车即可定位。若你的墨澜面板地址不同请改这里；留空则只显示「高德定位」按钮。</div>
       </div>`;
       this._root.querySelector('#plate').addEventListener('input', (e) => {
         const raw = e.target.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean);
@@ -984,17 +967,12 @@ class BydIdDashboardEditor extends HTMLElement {
         this._config.map_zoom = e.target.value;
         this._fire();
       });
-      this._root.querySelector('#map_panel').addEventListener('input', (e) => {
-        this._config.map_panel = e.target.value.trim();
-        this._fire();
-      });
     }
     const pl = this._config.plate;
     this._root.querySelector('#plate').value = Array.isArray(pl) ? pl.join(',') : (pl || '');
     this._root.querySelector('#title').value = this._config.title || '';
     this._root.querySelector('#amap_key').value = this._config.amap_key || '';
     this._root.querySelector('#map_zoom').value = this._config.map_zoom || '';
-    this._root.querySelector('#map_panel').value = this._config.map_panel || '/gaode_maps';
   }
 
   _fire() {
@@ -1065,7 +1043,6 @@ class BydCarPanel extends HTMLElement {
       amap_key: cfg.amap_key || '',
       map_zoom: cfg.map_zoom || 15,
       map_coord: cfg.map_coord || 'gcj02',
-      map_panel: cfg.map_panel || '/gaode_maps',
       integration_version: cfg.integration_version || '',
     };
     try {
