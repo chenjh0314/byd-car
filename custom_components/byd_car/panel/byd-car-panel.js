@@ -15,7 +15,7 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.10';
+const CARD_VERSION = '2.1.11';
 const SUFFIX_LICENSE = '_license_plate';
 
 class BydIdDashboardCard extends HTMLElement {
@@ -65,7 +65,7 @@ class BydIdDashboardCard extends HTMLElement {
   }
 
   static getStubConfig() {
-    return { plate: '沪A12345', title: '我的车', amap_key: '', map_zoom: 15, map_coord: 'gcj02' };
+    return { plate: '沪A12345', title: '我的车', amap_key: '', map_zoom: 15 };
   }
 
   /* ---------- 工具 ---------- */
@@ -664,6 +664,37 @@ class BydIdDashboardCard extends HTMLElement {
     return { lat, lng };
   }
 
+  // byd_china 上报的是 WGS-84 原始 GPS；高德底图用 GCJ-02，不转换会偏约 500 米。
+  _toGcj02(lat, lng) {
+    if (!(lng > 73.66 && lng < 135.05 && lat > 3.86 && lat < 53.55)) return [lat, lng];
+    const pi = Math.PI;
+    const a = 6378245.0;
+    const ee = 0.00669342162296594323;
+    const dLat = (x, y) => {
+      let r = -100 + 2 * x + 3 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+      r += (20 * Math.sin(6 * x * pi) + 20 * Math.sin(2 * x * pi)) * 2 / 3;
+      r += (20 * Math.sin(y * pi) + 40 * Math.sin(y / 3 * pi)) * 2 / 3;
+      r += (160 * Math.sin(y / 12 * pi) + 320 * Math.sin(y * pi / 30)) * 2 / 3;
+      return r;
+    };
+    const dLng = (x, y) => {
+      let r = 300 + x + 2 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+      r += (20 * Math.sin(6 * x * pi) + 20 * Math.sin(2 * x * pi)) * 2 / 3;
+      r += (20 * Math.sin(x * pi) + 40 * Math.sin(x / 12 * pi)) * 2 / 3;
+      r += (150 * Math.sin(x / 12 * pi) + 300 * Math.sin(x / 30 * pi)) * 2 / 3;
+      return r;
+    };
+    const x = lng - 105, y = lat - 35;
+    let dlat = dLat(x, y), dlng = dLng(x, y);
+    const radLat = lat / 180 * pi;
+    let magic = Math.sin(radLat);
+    magic = 1 - ee * magic * magic;
+    const sqrtMagic = Math.sqrt(magic);
+    dlat = dlat * 180 / ((a * (1 - ee)) / (magic * sqrtMagic) * pi);
+    dlng = dlng * 180 / (a / sqrtMagic * Math.cos(radLat) * pi);
+    return [lat + dlat, lng + dlng];
+  }
+
   // 免 Key 位置卡片：车牌 + 经纬度 + 高德定位（静态图失败时的回退方案）
   _mapFallbackHtml(L, A) {
     // 高德 URI 单点标注：无需 key，手机可调起高德 App；coordinate=gaode 表示已是 GCJ-02
@@ -687,8 +718,9 @@ class BydIdDashboardCard extends HTMLElement {
     const pt = this._mapPoint(p);
     if (!pt) return `<div class="map-empty">🗺️ 暂无车辆位置数据</div>`;
     const { lat, lng } = pt;
-    // byd_china 的车辆坐标已是 GCJ-02，高德地图直接使用，不做坐标转换
-    const L = lng.toFixed(6), A = lat.toFixed(6);
+    // WGS-84 → GCJ-02：高德底图用 GCJ-02，直接用原始 GPS 会偏移约 500 米
+    const [gcjLat, gcjLng] = this._toGcj02(lat, lng);
+    const L = gcjLng.toFixed(6), A = gcjLat.toFixed(6);
 
     const key = String(this._config.amap_key || '').trim();
     const validKey = key && !/请在|apply|your[ _-]?key|占位|placeholder|replace|这里/i.test(key);
@@ -1042,7 +1074,6 @@ class BydCarPanel extends HTMLElement {
       title: cfg.title || '我的车',
       amap_key: cfg.amap_key || '',
       map_zoom: cfg.map_zoom || 15,
-      map_coord: cfg.map_coord || 'gcj02',
       integration_version: cfg.integration_version || '',
     };
     try {
