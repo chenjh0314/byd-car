@@ -18,12 +18,16 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_AMAP_KEY,
+    CONF_AMAP_JS_KEY,
+    CONF_AMAP_JS_SECRET,
     CONF_MAP_ZOOM,
     CONF_PLATES,
     CONF_SIDEBAR_ICON,
     CONF_SIDEBAR_TITLE,
     CONF_TITLE,
     DEFAULT_AMAP_KEY,
+    DEFAULT_AMAP_JS_KEY,
+    DEFAULT_AMAP_JS_SECRET,
     DEFAULT_MAP_ZOOM,
     DEFAULT_SIDEBAR_ICON,
     DEFAULT_SIDEBAR_TITLE,
@@ -84,6 +88,8 @@ def _panel_config(entry: ConfigEntry) -> dict:
         "plate": [p.strip() for p in plates.split(",") if p.strip()],
         "title": data.get(CONF_TITLE) or DEFAULT_TITLE,
         "amap_key": data.get(CONF_AMAP_KEY) or DEFAULT_AMAP_KEY,
+        "amap_js_key": data.get(CONF_AMAP_JS_KEY) or DEFAULT_AMAP_JS_KEY,
+        "amap_js_secret": data.get(CONF_AMAP_JS_SECRET) or DEFAULT_AMAP_JS_SECRET,
         "map_zoom": data.get(CONF_MAP_ZOOM) or DEFAULT_MAP_ZOOM,
         "integration_version": _integration_version(),
     }
@@ -101,7 +107,7 @@ async def _register_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         webcomponent_name=PANEL_WEBCOMPONENT,
         sidebar_title=sidebar_title,
         sidebar_icon=sidebar_icon,
-        module_url=f"{PANEL_JS_PATH}?v=1.0.11",
+        module_url=f"{PANEL_JS_PATH}?v=1.0.12",
         config=_panel_config(entry),
         require_admin=False,
     )
