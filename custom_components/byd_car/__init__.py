@@ -104,7 +104,7 @@ async def _register_panel(hass: HomeAssistant, entry: ConfigEntry) -> None:
         webcomponent_name=PANEL_WEBCOMPONENT,
         sidebar_title=sidebar_title,
         sidebar_icon=sidebar_icon,
-        module_url=f"{PANEL_JS_PATH}?v=1.0.14",
+        module_url=f"{PANEL_JS_PATH}?v=1.0.15",
         config=_panel_config(entry),
         require_admin=False,
     )
