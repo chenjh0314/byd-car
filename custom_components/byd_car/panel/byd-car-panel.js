@@ -1,5 +1,5 @@
 /* ============================================================
- * BYD ID Dashboard Card  v2.1.12
+ * BYD ID Dashboard Card  v2.1.13
  * 三栏车辆仪表盘（VW ID4 Dashboard 仅作布局参考，全部数据取自 BYD 真实实体）
  *
  * 核心特性：
@@ -15,7 +15,7 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.12';
+const CARD_VERSION = '2.1.13';
 const SUFFIX_LICENSE = '_license_plate';
 
 class BydIdDashboardCard extends HTMLElement {
@@ -81,7 +81,7 @@ class BydIdDashboardCard extends HTMLElement {
   }
 
   static getStubConfig() {
-    return { plate: '沪A12345', title: '我的车', amap_key: '', amap_js_key: '', amap_js_secret: '', map_zoom: 15 };
+    return { plate: '沪A12345', title: '我的车', amap_js_key: '', amap_js_secret: '', map_zoom: 15 };
   }
 
   /* ---------- 工具 ---------- */
@@ -743,13 +743,12 @@ class BydIdDashboardCard extends HTMLElement {
 
     const jsKey = String(this._config.amap_js_key || '').trim();
     const jsSecret = String(this._config.amap_js_secret || '').trim();
-    const key = String(this._config.amap_key || '').trim();
     const validJs = jsKey && jsSecret
       && !/请在|apply|your[ _-]?key|占位|placeholder|replace|这里/i.test(jsKey + jsSecret);
-    const validKey = key && !/请在|apply|your[ _-]?key|占位|placeholder|replace|这里/i.test(key);
     const fallback = this._mapFallbackHtml(L, A);
 
-    // 交互地图优先：JS Key + 安全密钥齐全且未失败时，渲染持久容器（脚本加载与实例在 _wireAmap 处理）
+    // 交互地图：JS Key + 安全密钥齐全且未失败时，渲染持久容器（脚本加载与实例在 _wireAmap 处理）
+    // 未填 JS Key / 加载失败：退回免 Key 位置卡片（车牌 + 坐标 + 高德定位按钮）
     if (validJs && !this._amapFailed) {
       return `<div class="map-amap-wrap">
         <div class="map-amap-slot" data-lng="${L}" data-lat="${A}"></div>
@@ -757,20 +756,7 @@ class BydIdDashboardCard extends HTMLElement {
       </div>`;
     }
 
-    if (!validKey) {
-      return `<div class="map-static-wrap">${fallback}</div>`;
-    }
-
-    const zoom = Math.max(3, Math.min(18, parseInt(this._config.map_zoom, 10) || 15));
-    const url = `https://restapi.amap.com/v3/staticmap?location=${L},${A}&zoom=${zoom}&size=340*180&markers=large,0x2196F3,A:${L},${A}&key=${encodeURIComponent(key)}`;
-    // 静态图在上层，回退卡片隐藏在 .map-fallback 里；img 加载失败时由 _wireMap() 切换显示
-    return `<div class="map-static-wrap">
-      <a class="map-link" href="https://uri.amap.com/marker?position=${L},${A}&name=${encodeURIComponent(this._currentPlate)}&src=byd-dashboard&coordinate=gaode&callnative=1" target="_blank" rel="noopener" title="点击在高德地图中查看车辆位置">
-        <img class="map-static-img" src="${this._esc(url)}" alt="车辆位置地图">
-        <span class="map-tip">📍 ${A}, ${L} · 点击查看大图</span>
-      </a>
-      <div class="map-fallback" hidden>${fallback}</div>
-    </div>`;
+    return `<div class="map-static-wrap">${fallback}</div>`;
   }
 
   // 静态地图加载失败时（高德错误码返回 JSON，img 触发 error）切到免 Key 位置卡片。
@@ -1120,15 +1106,12 @@ class BydIdDashboardEditor extends HTMLElement {
         <label>卡片标题</label>
         <input id="title" placeholder="我的车">
         <div class="hint">三栏数据全部来自 byd_china 真实实体：能耗、门窗锁、胎压、系统健康、空调风量/循环模式、8 个远程控制。集成不提供的项不显示。</div>
-        <label>高德 Web服务 Key（可选，显示静态地图）</label>
-        <input id="amap_key" placeholder="你的高德 Web服务 Key">
-        <div class="hint">填了才会显示带车辆打点的静态地图；留空或 Key 无效时自动回退到「位置卡片 + 高德定位」，不会破图。Key 需在 console.amap.com 申请，服务平台选「Web服务」（不是 Web端 JS API）。本项目不内置任何 Key。</div>
         <label>高德 Web端 JS API Key（可选，卡片内可缩放地图）</label>
         <input id="amap_js_key" placeholder="你的高德 Web端(JS API) Key">
-        <div class="hint">与上面的 Web服务 Key 是两种不同 Key。填了 JS Key + 安全密钥，卡片内地图就能缩放/拖动；不填则用静态地图。需在 console.amap.com 申请「Web端(JS API)」并配置域名白名单。</div>
+        <div class="hint">填了 JS Key + 安全密钥，卡片内地图就能缩放/拖动；不填则显示「位置卡片 + 高德定位」。需在 console.amap.com 申请「Web端(JS API)」并配置域名白名单。本项目不内置任何 Key。</div>
         <label>高德 JS API 安全密钥 jscode（可选，与 JS Key 配套）</label>
         <input id="amap_js_secret" placeholder="申请 JS Key 时一并给出的安全密钥">
-        <div class="hint">高德 JS API 2.0 要求同时提供安全密钥。JS Key + 安全密钥缺一不可，否则自动退回静态地图。</div>
+        <div class="hint">高德 JS API 2.0 要求同时提供安全密钥。JS Key + 安全密钥缺一不可，否则自动退回位置卡片。</div>
         <label>静态地图缩放级别（可选，默认 15）</label>
         <input id="map_zoom" placeholder="15" type="number" min="3" max="18">
       </div>`;
@@ -1139,10 +1122,6 @@ class BydIdDashboardEditor extends HTMLElement {
       });
       this._root.querySelector('#title').addEventListener('input', (e) => {
         this._config.title = e.target.value;
-        this._fire();
-      });
-      this._root.querySelector('#amap_key').addEventListener('input', (e) => {
-        this._config.amap_key = e.target.value.trim();
         this._fire();
       });
       this._root.querySelector('#amap_js_key').addEventListener('input', (e) => {
@@ -1161,7 +1140,6 @@ class BydIdDashboardEditor extends HTMLElement {
     const pl = this._config.plate;
     this._root.querySelector('#plate').value = Array.isArray(pl) ? pl.join(',') : (pl || '');
     this._root.querySelector('#title').value = this._config.title || '';
-    this._root.querySelector('#amap_key').value = this._config.amap_key || '';
     this._root.querySelector('#amap_js_key').value = this._config.amap_js_key || '';
     this._root.querySelector('#amap_js_secret').value = this._config.amap_js_secret || '';
     this._root.querySelector('#map_zoom').value = this._config.map_zoom || '';
@@ -1232,7 +1210,6 @@ class BydCarPanel extends HTMLElement {
     const conf = {
       plate: cfg.plate || [],
       title: cfg.title || '我的车',
-      amap_key: cfg.amap_key || '',
       amap_js_key: cfg.amap_js_key || '',
       amap_js_secret: cfg.amap_js_secret || '',
       map_zoom: cfg.map_zoom || 15,
