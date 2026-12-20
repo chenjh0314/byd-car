@@ -1,5 +1,5 @@
 /* ============================================================
- * BYD ID Dashboard Card  v2.1.16
+ * BYD ID Dashboard Card  v2.1.17
  * 三栏车辆仪表盘（VW ID4 Dashboard 仅作布局参考，全部数据取自 BYD 真实实体）
  *
  * 核心特性：
@@ -15,7 +15,7 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.16';
+const CARD_VERSION = '2.1.17';
 const SUFFIX_LICENSE = '_license_plate';
 
 // 远程控制：动作 → byd_china button 实体后缀
@@ -871,7 +871,6 @@ class BydIdDashboardCard extends HTMLElement {
           <button class="mz-btn" data-action="map_zoom_out" title="缩小" aria-label="缩小">－</button>
           <button class="mz-btn" data-action="map_zoom_home" title="回到车辆" aria-label="回到车辆">◎</button>
         </div>
-        <div class="map-amap-tip">点右上角 ＋ / － 缩放，拖动平移，手机双指缩放 · <a href="https://uri.amap.com/marker?position=${L},${A}&name=${encodeURIComponent(this._currentPlate)}&src=byd-dashboard&coordinate=gaode&callnative=1" target="_blank" rel="noopener">在高德 App 打开</a></div>
       </div>`;
     }
 
@@ -1091,8 +1090,6 @@ class BydIdDashboardCard extends HTMLElement {
       .mz-btn:hover{background:rgba(77,208,225,.42)}
       .mz-btn:active{transform:scale(.92)}
       @media(max-width:900px){.mz-btn{width:44px;height:44px;font-size:24px}}
-      .map-amap-tip{font-size:11px;opacity:.75;margin-top:7px;line-height:1.5}
-      .map-amap-tip a{color:#bff3ff;text-decoration:underline}
       .map-static-wrap{min-width:0;overflow:hidden}
       .map-link{display:block;position:relative;border-radius:10px;overflow:hidden;text-decoration:none;min-height:120px}
       .map-static-img{display:block;width:100%;height:auto;min-height:120px;border-radius:10px;background:rgba(0,0,0,.16)}
