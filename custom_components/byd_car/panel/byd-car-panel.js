@@ -1,5 +1,5 @@
 /* ============================================================
- * BYD ID Dashboard Card  v2.1.15
+ * BYD ID Dashboard Card  v2.1.16
  * 三栏车辆仪表盘（VW ID4 Dashboard 仅作布局参考，全部数据取自 BYD 真实实体）
  *
  * 核心特性：
@@ -15,8 +15,20 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.15';
+const CARD_VERSION = '2.1.16';
 const SUFFIX_LICENSE = '_license_plate';
+
+// 远程控制：动作 → byd_china button 实体后缀
+const REMOTE_MAP = {
+  lock: 'door_lock', unlock: 'door_unlock', windows: 'close_windows',
+  trunk: 'open_trunk', ac_off: 'turn_off_a_c', find: 'find_car', flash: 'flash_lights',
+};
+// 执行前需二次确认的动作（开空调走自己的设置弹窗，不在此列）
+const REMOTE_CONFIRM = {
+  unlock: { icon: '🔓', act: '解锁车门', desc: '车辆将解除锁定，车门可被打开。', warn: '⚠️ 涉及车辆安全，请确认周围无人后再执行。' },
+  trunk:  { icon: '📦', act: '打开后备箱', desc: '后备箱将自动解锁开启。', warn: '⚠️ 请确认车尾后方无障碍物及人员。' },
+  find:   { icon: '📍', act: '找车（鸣笛闪灯）', desc: '车辆会鸣笛并闪烁灯光，便于定位。', warn: '⚠️ 夜间或安静场所请注意扰民。' },
+};
 
 class BydIdDashboardCard extends HTMLElement {
   constructor() {
@@ -27,6 +39,7 @@ class BydIdDashboardCard extends HTMLElement {
     this._currentPlate = null;
     this._root = null;
     this._acModal = null; // 开空调设置弹窗状态：{ plate, temp, fan, preset, swing }
+    this._confirm = null; // 远程控制二次确认：{ action, icon, act, desc, warn }
     this._plateModal = false; // 车牌选择弹窗开关
     this._temps = {}; // 每辆车的设定温度（climate.temperature 读不回，本地记忆），key=prefix
     // 高德 JS 交互地图：容器 DOM 跨 _render 复用，避免实体刷新重置缩放/平移视角
@@ -85,7 +98,8 @@ class BydIdDashboardCard extends HTMLElement {
   // 只要这些值不变，_render 产生的 DOM 就完全一致，可以安全跳过。
   _renderSig() {
     const parts = [this._currentPlate, this._plates.join(','), this._plateModal ? '1' : '0',
-      this._acModal ? JSON.stringify(this._acModal) : '0', this._config.title || '',
+      this._acModal ? JSON.stringify(this._acModal) : '0', this._confirm ? this._confirm.action : '0',
+      this._config.title || '',
       String(this._config.map_zoom || ''), String(this._config.amap_js_key || ''),
       String(this._config.amap_js_secret || '')];
     const p = this._findPrefix(this._currentPlate);
@@ -198,6 +212,20 @@ class BydIdDashboardCard extends HTMLElement {
 
   /* ---------- 事件 ---------- */
 
+  // 手机震动反馈：Android Chrome / HA App 支持，iOS Safari 不支持（静默忽略）
+  // 浏览器要求由用户手势触发，故只在点击事件里调用
+  _vib(pattern) {
+    try { if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
+  }
+
+  // 真正下发远程控制指令（button.press）
+  _pressRemote(action, p) {
+    const suffix = REMOTE_MAP[action];
+    if (!suffix) return;
+    const id = `button.${p}_${suffix}`;
+    if (this._hass.states[id]) this._hass.callService('button', 'press', { entity_id: id });
+  }
+
   _onClick(e) {
     const el = e.target.closest('[data-action]');
     if (!el || !this._hass) return;
@@ -243,6 +271,23 @@ class BydIdDashboardCard extends HTMLElement {
     const p = this._findPrefix(this._currentPlate);
     if (!p) return;
 
+    /* ---- 远程控制二次确认弹窗 ---- */
+    if (action === 'ctl_confirm_no') {
+      this._vib([20]);
+      this._confirm = null;
+      this._render();
+      return;
+    }
+    if (action === 'ctl_confirm_yes') {
+      if (!this._confirm) return;
+      const target = this._confirm.action;
+      this._vib([50, 45, 50]); // 确认执行：双震
+      this._confirm = null;
+      this._pressRemote(target, p);
+      this._render();
+      return;
+    }
+
     /* ---- 开空调设置弹窗 ---- */
     // 点开空调：先弹设置卡片（草稿值来自实体当前值），不立即下发
     if (action === 'ac_open_modal') {
@@ -258,11 +303,13 @@ class BydIdDashboardCard extends HTMLElement {
         preset: at.preset_mode || '内循环',
         swing: at.swing_mode || '10分钟',
       };
+      this._vib([30]); // 弹窗弹出：轻震
       this._render();
       return;
     }
     // 关闭弹窗
     if (action === 'ac_modal_close') {
+      this._vib([20]);
       this._acModal = null;
       this._render();
       return;
@@ -307,25 +354,22 @@ class BydIdDashboardCard extends HTMLElement {
           if (val) this._hass.callService('climate', svc, { entity_id: cid, [key]: val });
         });
       }
+      this._vib([50, 45, 50]); // 确认开启：双震
       this._acModal = null;
       this._render();
       return;
     }
 
-    const map = {
-      lock: 'door_lock',
-      unlock: 'door_unlock',
-      windows: 'close_windows',
-      trunk: 'open_trunk',
-      ac_off: 'turn_off_a_c',
-      find: 'find_car',
-      flash: 'flash_lights',
-    };
-    if (map[action]) {
-      const id = `button.${p}_${map[action]}`;
-      if (this._hass.states[id]) {
-        this._hass.callService('button', 'press', { entity_id: id });
-      }
+    /* ---- 远程控制按钮：需确认的先弹确认框，其余直接下发 ---- */
+    if (REMOTE_CONFIRM[action]) {
+      this._confirm = { action, ...REMOTE_CONFIRM[action] };
+      this._vib([30]); // 弹窗弹出：轻震
+      this._render();
+      return;
+    }
+    if (REMOTE_MAP[action]) {
+      this._vib([35]); // 一键直达：轻震
+      this._pressRemote(action, p);
     }
   }
 
@@ -579,14 +623,14 @@ class BydIdDashboardCard extends HTMLElement {
             <div class="panel">
               <div class="panel-h">远程控制</div>
               <div class="btn-grid">
-                <button data-action="lock" class="ctl green">🔒 锁车</button>
-                <button data-action="unlock" class="ctl orange">🔓 解锁</button>
-                <button data-action="windows" class="ctl blue">🪟 关窗</button>
-                <button data-action="trunk" class="ctl purple">📦 后备箱</button>
-                <button data-action="ac_open_modal" class="ctl cyan">❄️ 开空调</button>
-                <button data-action="ac_off" class="ctl gray">🚫 关空调</button>
-                <button data-action="find" class="ctl red">📍 找车</button>
-                <button data-action="flash" class="ctl yellow">💡 闪灯</button>
+                <button data-action="lock" class="ctl g-safe"><span class="ic">🔒</span>锁车</button>
+                <button data-action="unlock" class="ctl g-warn"><span class="need">⚠</span><span class="ic">🔓</span>解锁</button>
+                <button data-action="windows" class="ctl g-safe"><span class="ic">🪟</span>关窗</button>
+                <button data-action="trunk" class="ctl g-warn"><span class="need">⚠</span><span class="ic">📦</span>后备箱</button>
+                <button data-action="ac_open_modal" class="ctl g-cool"><span class="need">⚠</span><span class="ic">❄️</span>开空调</button>
+                <button data-action="ac_off" class="ctl g-neutral"><span class="ic">🚫</span>关空调</button>
+                <button data-action="find" class="ctl g-alert"><span class="need">⚠</span><span class="ic">📍</span>找车</button>
+                <button data-action="flash" class="ctl g-shine"><span class="ic">💡</span>闪灯</button>
               </div>
             </div>
           </section>
@@ -607,8 +651,8 @@ class BydIdDashboardCard extends HTMLElement {
                 <div class="tile"><div class="tile-h">⚙️ 运行</div><b title="原始状态：${this._esc(hvac || '—')}">${this._esc(hvacText || '—')}</b></div>
               </div>
               <div class="btn-grid two">
-                <button data-action="ac_open_modal" class="ctl cyan">❄️ 开空调</button>
-                <button data-action="ac_off" class="ctl gray">🚫 关空调</button>
+                <button data-action="ac_open_modal" class="ctl g-cool"><span class="need">⚠</span><span class="ic">❄️</span>开空调</button>
+                <button data-action="ac_off" class="ctl g-neutral"><span class="ic">🚫</span>关空调</button>
               </div>
             </div>
 
@@ -638,12 +682,35 @@ class BydIdDashboardCard extends HTMLElement {
         <div class="foot">${this._config.integration_version ? `BYD Car 集成 v${this._config.integration_version}` : `BYD ID Dashboard v${CARD_VERSION}`} · 车牌自动发现实体 · 数据源 byd_china</div>
       </ha-card>
       ${this._acModalHtml()}
+      ${this._confirmHtml()}
       ${this._plateModalHtml()}`;
 
     // 静态地图失败回退：innerHTML 重建后重新绑定图片 error 事件
     this._wireMap();
     // 交互地图：innerHTML 重建后把持久容器挂回新 slot（不重建 AMap 实例，保留视角）
     this._wireAmap();
+  }
+
+  /* 远程控制二次确认弹窗：危险/扰民操作执行前先确认 */
+  _confirmHtml() {
+    if (!this._confirm) return '';
+    const c = this._confirm;
+    return `<div class="ac-overlay" data-action="ctl_confirm_no">
+      <div class="ac-dialog" role="dialog" aria-label="确认执行" data-action="ac_modal_noop">
+        <div class="ac-dialog-h"><span>确认执行</span><button class="ac-x" data-action="ctl_confirm_no" title="关闭">✕</button></div>
+        <div class="ac-dialog-b ctl-confirm-b">
+          <div class="ctl-confirm-ic">${c.icon}</div>
+          <div class="ctl-confirm-act">${this._esc(c.act)}</div>
+          <div class="ctl-confirm-desc">${this._esc(c.desc)}</div>
+          <div class="ctl-confirm-warn">${this._esc(c.warn)}</div>
+        </div>
+        <div class="ac-dialog-f">
+          <button class="ac-cancel" data-action="ctl_confirm_no">取消</button>
+          <button class="ac-confirm" data-action="ctl_confirm_yes">确认执行</button>
+        </div>
+        <div class="ac-dialog-note">点击确认后才会下发指令到车机</div>
+      </div>
+    </div>`;
   }
 
   /* 车牌选择弹窗：点击顶部「车牌 ▾」弹出，选中即切换 */
@@ -1095,13 +1162,23 @@ class BydIdDashboardCard extends HTMLElement {
       .sys.bad b{color:#ffb4b4}
       .btn-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
       .btn-grid.two{grid-template-columns:1fr 1fr;margin-top:10px}
-      .ctl{border:none;border-radius:10px;padding:9px 4px;color:#07232e;font-size:11px;font-weight:700;
-        cursor:pointer;transition:transform .1s,filter .1s}
-      .ctl:hover{filter:brightness(1.12)}
+      /* 远程控制按钮：玻璃拟态（统一深底 + 彩色描边/图标），同类同色 */
+      .ctl{position:relative;border:1px solid rgba(255,255,255,.16);border-radius:11px;
+        background:rgba(255,255,255,.07);color:#eaf7fb;font-size:11px;font-weight:700;
+        padding:10px 4px 9px;min-height:62px;display:flex;flex-direction:column;
+        align-items:center;justify-content:center;gap:5px;cursor:pointer;
+        font-family:inherit;transition:transform .1s,background .18s,border-color .18s}
+      .ctl:hover{background:rgba(255,255,255,.14)}
       .ctl:active{transform:scale(.95)}
-      .green{background:#69f0ae}.orange{background:#ffb74d}.blue{background:#64b5f6}
-      .purple{background:#ba68c8}.cyan{background:#4dd0e1}.gray{background:#b0bec5}
-      .red{background:#ff8a80}.yellow{background:#ffd54f}
+      .ctl .ic{font-size:20px;line-height:1}
+      .ctl .need{position:absolute;top:4px;right:4px;font-size:9px;width:14px;height:14px;
+        line-height:14px;text-align:center;border-radius:50%;background:rgba(0,0,0,.32);color:#ffd08a}
+      .ctl.g-safe{border-color:rgba(105,240,174,.55)}
+      .ctl.g-warn{border-color:rgba(255,183,77,.6)}
+      .ctl.g-cool{border-color:rgba(77,208,225,.6)}
+      .ctl.g-neutral{border-color:rgba(167,190,199,.5)}
+      .ctl.g-alert{border-color:rgba(255,138,128,.6)}
+      .ctl.g-shine{border-color:rgba(255,213,79,.6)}
       .foot{margin-top:12px;text-align:center;font-size:10px;opacity:.55}
       .missing{padding:40px 20px;text-align:center}
       .missing-icon{font-size:52px}
@@ -1136,6 +1213,13 @@ class BydIdDashboardCard extends HTMLElement {
       .ac-confirm{background:#4dd0e1;color:#06232c}
       .ac-confirm:hover{filter:brightness(1.08)}
       .ac-dialog-note{text-align:center;font-size:9px;opacity:.55;padding:0 16px 12px}
+      /* 远程控制二次确认弹窗 */
+      .ctl-confirm-b{text-align:center;padding:20px 16px}
+      .ctl-confirm-ic{font-size:42px;line-height:1;margin-bottom:12px}
+      .ctl-confirm-act{font-size:16px;font-weight:700;margin-bottom:8px}
+      .ctl-confirm-desc{font-size:12px;opacity:.7;line-height:1.7}
+      .ctl-confirm-warn{margin-top:14px;padding:9px 11px;border-radius:9px;font-size:11px;
+        line-height:1.6;background:rgba(255,183,77,.12);border:1px solid rgba(255,183,77,.3);color:#ffd08a}
     </style>`;
   }
 }
