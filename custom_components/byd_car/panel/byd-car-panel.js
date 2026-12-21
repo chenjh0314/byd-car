@@ -1,5 +1,5 @@
 /* ============================================================
- * BYD ID Dashboard Card  v2.1.18
+ * BYD ID Dashboard Card  v2.1.19
  * 三栏车辆仪表盘（VW ID4 Dashboard 仅作布局参考，全部数据取自 BYD 真实实体）
  *
  * 核心特性：
@@ -15,7 +15,7 @@
  *   # 多车：plate: [沪A12345, 沪A67890]
  * ============================================================ */
 
-const CARD_VERSION = '2.1.18';
+const CARD_VERSION = '2.1.19';
 const SUFFIX_LICENSE = '_license_plate';
 
 // 远程控制：动作 → byd_china button 实体后缀
@@ -1023,8 +1023,8 @@ class BydIdDashboardCard extends HTMLElement {
         padding:12px 14px;border-radius:10px;font-size:15px;cursor:pointer;text-align:left}
       .plate-opt.on{background:rgba(77,208,225,.18);border-color:#4dd0e1;color:#8fe9f5;font-weight:700}
       /* 内容区顶栏：HA 原生黑色风格，手机端 ☰ + 标题 + 右侧车牌选择 */
-      .app-topbar{display:flex;align-items:center;gap:6px;margin:-18px -18px 0;padding:8px 14px 20px;
-        border-bottom:none;
+      .app-topbar{display:flex;align-items:center;gap:6px;margin:-16px -18px 0;padding:0 14px;
+        height:var(--header-height,64px);box-sizing:border-box;border-bottom:none;
         background:#202124;color:#ffffff}
       .topbar-menu{display:none;border:none;background:transparent;color:inherit;cursor:pointer;
         width:40px;height:40px;border-radius:50%;padding:0;flex:none;
